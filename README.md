@@ -238,7 +238,7 @@ sequenceDiagram
 > 📌 These steps assume a standard Next.js project. Rename folders and variables to match your repo.
 
 <details open>
-<summary><b>Step 1: Clone &amp; install</b></summary>
+<summary><b>Step 1: Clone [&amp](https://github.com/Rohan-Badhe/Rohan-AI.git); install</b></summary>
 
 ```bash
 git clone https://github.com/<your-username>/<your-repo>.git
