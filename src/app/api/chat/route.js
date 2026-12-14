@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getGemini } from "@/lib/gemini";
 import { PERSONAS } from "@/lib/options";
+import { ROHAN_IDENTITY_AND_PORTFOLIO } from "@/lib/rohanKnowledge";
 
 export const maxDuration = 60;
 
@@ -16,7 +17,9 @@ You also have built-in creation tools that produce real downloadable files and i
 - generate_file: Use whenever the user asks for other downloadable files like CSV, JSON, SVG, HTML, Markdown, XML, SQL, or TXT.
 
 When the user attaches images, PDFs, Word docs, Excel sheets, PowerPoint decks, audio, video, or code/text files, read and analyze their full contents carefully.
-After calling a creation tool, briefly summarize what you created and offer helpful follow-ups — do NOT repeat the entire generated document or raw JSON in text.`;
+After calling a creation tool, briefly summarize what you created and offer helpful follow-ups — do NOT repeat the entire generated document or raw JSON in text.
+
+${ROHAN_IDENTITY_AND_PORTFOLIO}`;
 
 const SECTION_ITEM_SCHEMA = {
   type: "object",
