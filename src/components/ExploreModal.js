@@ -5,21 +5,21 @@ import { Compass, Search } from "lucide-react";
 import Modal from "./Modal";
 
 const TEMPLATES = [
+  { cat: "Images", icon: "🎨", title: "Cinematic artwork", text: "Generate a cinematic 16:9 image of a futuristic floating library above the clouds at golden hour" },
+  { cat: "Images", icon: "✨", title: "Minimalist logo", text: "Generate a sleek minimalist vector-style logo for a modern coffee brand called Aura Roast" },
+  { cat: "Docs", icon: "📊", title: "Excel budget tracker", text: "Create an Excel spreadsheet (.xlsx) for a monthly personal budget with income, expenses, savings, and SUM formulas" },
+  { cat: "Docs", icon: "📈", title: "Sales dashboard (.xlsx)", text: "Generate a multi-sheet Excel workbook comparing Q1-Q4 regional sales, growth %, and a summary tab with formulas" },
+  { cat: "Docs", icon: "📽️", title: "PowerPoint pitch deck", text: "Create a 6-slide PowerPoint presentation (.pptx) pitching an AI productivity app with metrics and speaker notes" },
+  { cat: "Docs", icon: "📝", title: "Word project proposal", text: "Create a professional Word document (.docx) for a website redesign project proposal with timeline and pricing table" },
+  { cat: "Docs", icon: "📄", title: "PDF study guide", text: "Generate a styled PDF guide summarizing key principles of system design with callouts and comparison tables" },
   { cat: "Code", icon: "⚛️", title: "React component", text: "Create a reusable React button component with variants and loading state" },
   { cat: "Code", icon: "🐍", title: "Python script", text: "Write a Python script that renames all files in a folder by date" },
-  { cat: "Code", icon: "🐞", title: "Debug my code", text: "Help me debug this code. I will paste it in my next message." },
-  { cat: "Code", icon: "🗄️", title: "SQL query", text: "Write a SQL query to find the top 5 customers by total spending" },
   { cat: "Write", icon: "📧", title: "Professional email", text: "Write a polite follow-up email to a client who has not replied in a week" },
-  { cat: "Write", icon: "📝", title: "Blog post", text: "Write a short blog post about the benefits of learning to code" },
-  { cat: "Write", icon: "💼", title: "Cover letter", text: "Write a cover letter for a junior web developer position" },
   { cat: "Learn", icon: "🧠", title: "Explain simply", text: "Explain how the internet works like I am 12 years old" },
-  { cat: "Learn", icon: "📚", title: "Study plan", text: "Create a 4-week study plan to learn JavaScript from scratch" },
-  { cat: "Learn", icon: "🌍", title: "Quick facts", text: "Give me 5 surprising facts about space" },
   { cat: "Ideas", icon: "💡", title: "Startup ideas", text: "Give me 5 small business ideas I can start with low investment" },
-  { cat: "Ideas", icon: "🎯", title: "Project ideas", text: "Suggest 6 portfolio project ideas for a beginner full-stack developer" },
 ];
 
-const CATS = ["All", "Code", "Write", "Learn", "Ideas"];
+const CATS = ["All", "Images", "Docs", "Code", "Write", "Learn", "Ideas"];
 
 export default function ExploreModal({ open, onClose, onPick }) {
   const [cat, setCat] = useState("All");
@@ -37,7 +37,7 @@ export default function ExploreModal({ open, onClose, onPick }) {
       onClose={onClose}
       size="lg"
       title="Explore"
-      subtitle="Pick a ready-made prompt and start chatting."
+      subtitle="Pick a ready-made prompt for images, documents, code, or learning."
       icon={<Compass size={20} />}
     >
       <div className="explore-tools">

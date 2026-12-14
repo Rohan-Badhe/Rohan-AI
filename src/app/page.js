@@ -1,21 +1,23 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import {
   Menu, Plus, MessageSquare, Search, ArrowUp, Square,
   PanelLeftClose, Trash2, ArrowDown, Sun, Moon, Paperclip, Mic,
   Settings, Compass, Check, Download, Command, ChevronDown, Type, Headphones,
+  Sparkles, Image as ImageIcon, FileSpreadsheet, FileText, Presentation, UploadCloud,
 } from "lucide-react";
 import Message from "@/components/Message";
 import Modal from "@/components/Modal";
 import SettingsModal from "@/components/SettingsModal";
 import ExploreModal from "@/components/ExploreModal";
 import CommandPalette from "@/components/CommandPalette";
+import AttachmentList from "@/components/AttachmentList";
 import { FONTS, ACCENTS, PERSONAS, SPEEDS } from "@/lib/options";
 import { speak, stopSpeaking } from "@/lib/speech";
+import { saveFileBlob, getFileBlob, deleteFileBlobs } from "@/lib/fileStore";
 
 const STORAGE_KEY = "rohan-chats";
-const ERR_MARK = "[[STREAM_ERROR]]";
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
 const DEFAULT_PREFS = {
@@ -25,19 +27,34 @@ const DEFAULT_PREFS = {
 };
 
 const suggestions = [
-  { icon: "💻", title: "Build a website", text: "Help me build a modern website using Next.js" },
-  { icon: "🧠", title: "Explain something", text: "Explain artificial intelligence in simple words" },
-  { icon: "✍️", title: "Write something", text: "Write a professional email for my business" },
-  { icon: "⚡", title: "Solve a problem", text: "Write a JavaScript function to reverse a string with examples" },
+  { icon: "🎨", title: "Generate an image", text: "Generate a stunning 16:9 cyberpunk Tokyo street at sunset in anime cinema style" },
+  { icon: "📊", title: "Create Excel sheet", text: "Create an Excel sheet (.xlsx) for a monthly budget tracker with formulas and categories" },
+  { icon: "📽️", title: "Build PowerPoint", text: "Create a 6-slide PowerPoint presentation (.pptx) on AI trends in 2026 with speaker notes" },
+  { icon: "📄", title: "Word & PDF docs", text: "Generate a formatted PDF and Word proposal for a modern mobile app launch" },
+];
+
+const QUICK_CREATES = [
+  { id: "image", label: "Generate Image", icon: <ImageIcon size={15} />, color: "#8b5cf6", prompt: "Generate an image of " },
+  { id: "excel", label: "Excel Sheet (.xlsx)", icon: <FileSpreadsheet size={15} />, color: "#10b981", prompt: "Create an Excel spreadsheet (.xlsx) for " },
+  { id: "word", label: "Word Doc (.docx)", icon: <FileText size={15} />, color: "#3b82f6", prompt: "Create a formatted Word document (.docx) about " },
+  { id: "ppt", label: "PowerPoint (.pptx)", icon: <Presentation size={15} />, color: "#f97316", prompt: "Create a PowerPoint presentation (.pptx) on " },
+  { id: "pdf", label: "PDF Document (.pdf)", icon: <FileText size={15} />, color: "#ef4444", prompt: "Generate a styled PDF document for " },
 ];
 
 const placeholders = [
-  "Message Rohan AI...",
-  "Ask me to write some code...",
-  "Explain a hard topic simply...",
-  "Draft an email for me...",
-  "Give me project ideas...",
+  "Message Rohan AI or drop any file...",
+  "Ask me to generate an image, Excel, Word, PPT or PDF...",
+  "Upload a PDF, Word, Excel, or image to analyze...",
+  "Ask me to write and run code...",
+  "Draft a presentation deck with speaker notes...",
 ];
+
+const ACCEPTED_FILES = [
+  "image/*",
+  "application/pdf",
+  ".docx,.xlsx,.pptx,.csv,.tsv,.txt,.md,.json,.xml,.yaml,.yml,.html,.htm,.css,.js,.jsx,.ts,.tsx,.py,.java,.c,.cpp,.cs,.go,.rs,.rb,.php,.sql,.sh,.svg,.log",
+  "audio/*,video/*",
+].join(",");
 
 function groupOf(ts) {
   const now = new Date();
@@ -56,10 +73,70 @@ function spotlight(e) {
   e.currentTarget.style.setProperty("--my", `${e.clientY - r.top}px`);
 }
 
+function stripLargeFieldsForStorage(chats) {
+  return chats.map((c) => ({
+    ...c,
+    messages: (c.messages || []).map((m) => ({
+      role: m.role,
+      content: m.content || "",
+      ...(Array.isArray(m.attachments) && m.attachments.length
+        ? {
+            attachments: m.attachments.map(({ data, extractedText, ...rest }) => rest),
+          }
+        : {}),
+      ...(Array.isArray(m.artifacts) && m.artifacts.length
+        ? {
+            artifacts: m.artifacts.map(({ base64, ...rest }) => rest),
+          }
+        : {}),
+    })),
+  }));
+}
+
+function collectFileIdsFromChat(chat) {
+  const ids = [];
+  for (const m of chat?.messages || []) {
+    for (const a of m.attachments || []) if (a.fileId) ids.push(a.fileId);
+    for (const art of m.artifacts || []) if (art.fileId) ids.push(art.fileId);
+  }
+  return ids;
+}
+
+async function hydrateMessagesForApi(history) {
+  return Promise.all(
+    history.map(async (m) => {
+      if (m.role !== "user" || !Array.isArray(m.attachments) || m.attachments.length === 0) {
+        return {
+          role: m.role,
+          content: m.content || "",
+          ...(m.artifacts ? { artifacts: m.artifacts.map(({ base64, previewData, ...rest }) => rest) } : {}),
+        };
+      }
+      const hydratedAtts = await Promise.all(
+        m.attachments.map(async (att) => {
+          if (att.data || att.extractedText || !att.fileId) return att;
+          const stored = await getFileBlob(att.fileId);
+          return {
+            ...att,
+            ...(stored?.base64 ? { data: stored.base64 } : {}),
+            ...(stored?.extractedText ? { extractedText: stored.extractedText } : {}),
+          };
+        })
+      );
+      return { role: "user", content: m.content || "", attachments: hydratedAtts };
+    })
+  );
+}
+
 export default function Home() {
   const [chats, setChats] = useState([]);
   const [activeId, setActiveId] = useState(null);
   const [input, setInput] = useState("");
+  const [pendingFiles, setPendingFiles] = useState([]);
+  const [uploadingFiles, setUploadingFiles] = useState(false);
+  const [dragActive, setDragActive] = useState(false);
+  const [createMenuOpen, setCreateMenuOpen] = useState(false);
+
   const [loading, setLoading] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [error, setError] = useState("");
@@ -84,10 +161,12 @@ export default function Home() {
 
   const chatRef = useRef(null);
   const inputRef = useRef(null);
+  const fileInputRef = useRef(null);
   const abortRef = useRef(null);
   const recogRef = useRef(null);
   const atBottomRef = useRef(true);
   const toastTimer = useRef(null);
+  const dragDepthRef = useRef(0);
   const talkRef = useRef(false);
   const sendRef = useRef(null);
   const prefsRef = useRef(null);
@@ -97,16 +176,18 @@ export default function Home() {
   const doneRef = useRef(false);
 
   const activeChat = chats.find((c) => c.id === activeId);
-  const messages = activeChat?.messages || [];
+  const messages = useMemo(() => activeChat?.messages || [], [activeChat]);
   const persona = PERSONAS.find((p) => p.id === prefs.persona) || PERSONAS[0];
 
   const setPref = (k, v) => setPrefs((p) => ({ ...p, [k]: v }));
-  prefsRef.current = prefs;
+  useEffect(() => {
+    prefsRef.current = prefs;
+  }, [prefs]);
 
   function showToast(msg) {
     setToast(msg);
     clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(""), 2200);
+    toastTimer.current = setTimeout(() => setToast(""), 2400);
   }
 
   /* ---------- load ---------- */
@@ -132,7 +213,9 @@ export default function Home() {
 
   useEffect(() => {
     if (!loaded || loading) return;
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(chats)); } catch {}
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(stripLargeFieldsForStorage(chats)));
+    } catch {}
   }, [chats, loading, loaded]);
 
   /* ---------- prefs -> DOM ---------- */
@@ -212,6 +295,102 @@ export default function Home() {
     el.style.height = Math.min(el.scrollHeight, 200) + "px";
   }, [input]);
 
+  /* ---------- file uploads ---------- */
+  async function processFiles(fileList) {
+    const files = Array.from(fileList || []);
+    if (!files.length) return;
+    if (pendingFiles.length + files.length > 8) {
+      showToast("You can attach up to 8 files per message");
+      return;
+    }
+
+    setUploadingFiles(true);
+    setError("");
+    const added = [];
+
+    for (const file of files) {
+      try {
+        const fd = new FormData();
+        fd.append("file", file);
+        const res = await fetch("/api/parse-file", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || `Could not read ${file.name}`);
+        }
+        const fileId = uid();
+        await saveFileBlob(fileId, {
+          base64: data.data || "",
+          mimeType: data.mimeType,
+          extractedText: data.extractedText || "",
+        });
+        added.push({
+          id: uid(),
+          fileId,
+          name: data.name,
+          size: data.size,
+          mimeType: data.mimeType,
+          mode: data.mode,
+          meta: data.meta,
+          data: data.data,
+          extractedText: data.extractedText,
+        });
+      } catch (err) {
+        setError(err.message || `Failed to attach ${file.name}`);
+      }
+    }
+
+    if (added.length) {
+      setPendingFiles((prev) => [...prev, ...added]);
+      showToast(`Attached ${added.length} ${added.length === 1 ? "file" : "files"}`);
+    }
+    setUploadingFiles(false);
+    inputRef.current?.focus();
+  }
+
+  async function removePendingFile(id) {
+    const target = pendingFiles.find((f) => f.id === id);
+    setPendingFiles((prev) => prev.filter((f) => f.id !== id));
+    if (target?.fileId) {
+      await deleteFileBlobs([target.fileId]);
+    }
+  }
+
+  function handlePaste(e) {
+    const items = e.clipboardData?.files;
+    if (items && items.length > 0) {
+      e.preventDefault();
+      processFiles(items);
+    }
+  }
+
+  function handleDragEnter(e) {
+    if (!e.dataTransfer?.types?.includes("Files")) return;
+    e.preventDefault();
+    dragDepthRef.current += 1;
+    setDragActive(true);
+  }
+
+  function handleDragOver(e) {
+    if (!e.dataTransfer?.types?.includes("Files")) return;
+    e.preventDefault();
+  }
+
+  function handleDragLeave(e) {
+    if (!e.dataTransfer?.types?.includes("Files")) return;
+    e.preventDefault();
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) setDragActive(false);
+  }
+
+  function handleDrop(e) {
+    e.preventDefault();
+    dragDepthRef.current = 0;
+    setDragActive(false);
+    if (e.dataTransfer?.files?.length) {
+      processFiles(e.dataTransfer.files);
+    }
+  }
+
   /* ---------- voice input + voice chat ---------- */
   function startListening(auto = false) {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -286,14 +465,14 @@ export default function Home() {
   }
 
   /* ---------- chat ---------- */
-  function setAssistantText(chatId, text) {
+  function updateLastAssistant(chatId, updater) {
     setChats((cs) =>
       cs.map((c) => {
         if (c.id !== chatId) return c;
         const msgs = c.messages.slice();
         const last = msgs.length - 1;
         if (last >= 0 && msgs[last].role === "assistant") {
-          msgs[last] = { ...msgs[last], content: text };
+          msgs[last] = updater(msgs[last]);
         }
         return { ...c, messages: msgs };
       })
@@ -309,7 +488,8 @@ export default function Home() {
           const remaining = target.length - shownRef.current;
           const step = Math.max(sp.min, Math.ceil(remaining / sp.div));
           shownRef.current = Math.min(target.length, shownRef.current + step);
-          setAssistantText(chatId, target.slice(0, shownRef.current));
+          const slice = target.slice(0, shownRef.current);
+          updateLastAssistant(chatId, (m) => ({ ...m, content: slice }));
         } else if (doneRef.current) {
           clearInterval(timer);
           resolve();
@@ -326,7 +506,11 @@ export default function Home() {
     setChats((cs) =>
       cs.map((c) =>
         c.id === chatId
-          ? { ...c, messages: [...history, { role: "assistant", content: "" }], updatedAt: Date.now() }
+          ? {
+              ...c,
+              messages: [...history, { role: "assistant", content: "", status: "", activeTask: null, artifacts: [] }],
+              updatedAt: Date.now(),
+            }
           : c
       )
     );
@@ -341,10 +525,16 @@ export default function Home() {
     const typing = startTyper(chatId);
 
     try {
+      const apiMessages = await hydrateMessagesForApi(history);
+
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: history, persona: prefs.persona, custom: prefs.custom }),
+        body: JSON.stringify({
+          messages: apiMessages,
+          persona: prefs.persona,
+          custom: prefs.custom,
+        }),
         signal: controller.signal,
       });
 
@@ -355,19 +545,54 @@ export default function Home() {
 
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
+      let lineBuffer = "";
+
+      const handleEvent = async (evt) => {
+        if (!evt || typeof evt !== "object") return;
+        if (evt.type === "text" && typeof evt.text === "string") {
+          targetRef.current += evt.text;
+        } else if (evt.type === "status") {
+          updateLastAssistant(chatId, (m) => ({
+            ...m,
+            status: evt.status || "",
+            activeTask: evt.task !== undefined ? evt.task : null,
+          }));
+        } else if (evt.type === "artifact" && evt.artifact) {
+          const art = evt.artifact;
+          const fileId = uid();
+          if (art.base64) {
+            await saveFileBlob(fileId, { base64: art.base64, mimeType: art.mimeType });
+          }
+          const storedArt = { ...art, fileId };
+          updateLastAssistant(chatId, (m) => ({
+            ...m,
+            artifacts: [...(m.artifacts || []), storedArt],
+          }));
+        } else if (evt.type === "error") {
+          failed = true;
+          setError(evt.error || "Stream failed.");
+        }
+      };
 
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-        targetRef.current += decoder.decode(value, { stream: true });
-
-        const idx = targetRef.current.indexOf(ERR_MARK);
-        if (idx >= 0) {
-          failed = true;
-          setError(targetRef.current.slice(idx + ERR_MARK.length) || "Stream failed.");
-          targetRef.current = targetRef.current.slice(0, idx);
-          break;
+        lineBuffer += decoder.decode(value, { stream: true });
+        const lines = lineBuffer.split("\n");
+        lineBuffer = lines.pop() ?? "";
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed) continue;
+          try {
+            await handleEvent(JSON.parse(trimmed));
+          } catch {}
         }
+      }
+
+      if (lineBuffer.trim()) {
+        try {
+          await handleEvent(JSON.parse(lineBuffer.trim()));
+        } catch {}
       }
     } catch (err) {
       if (err.name !== "AbortError") {
@@ -383,11 +608,15 @@ export default function Home() {
     setChats((cs) =>
       cs.map((c) => {
         if (c.id !== chatId) return c;
-        const last = c.messages[c.messages.length - 1];
-        if (last?.role === "assistant" && !last.content) {
-          return { ...c, messages: c.messages.slice(0, -1) };
+        const msgs = c.messages.slice();
+        const last = msgs[msgs.length - 1];
+        if (last?.role === "assistant") {
+          if (!last.content && (!last.artifacts || last.artifacts.length === 0)) {
+            return { ...c, messages: msgs.slice(0, -1) };
+          }
+          msgs[msgs.length - 1] = { ...last, status: "", activeTask: null };
         }
-        return c;
+        return { ...c, messages: msgs };
       })
     );
 
@@ -419,12 +648,22 @@ export default function Home() {
 
   function sendMessage(text = input) {
     const value = text.trim();
-    if (!value || loading) return;
+    const hasFiles = pendingFiles.length > 0;
+    if ((!value && !hasFiles) || loading || uploadingFiles) return;
+
     recogRef.current?.stop();
     stopSpeaking();
     setSpeakingNow(false);
+    setCreateMenuOpen(false);
 
-    const userMsg = { role: "user", content: value };
+    const effectiveText = value || (hasFiles ? "Please analyze the attached file(s)." : "");
+    const userMsg = {
+      role: "user",
+      content: effectiveText,
+      ...(hasFiles ? { attachments: pendingFiles } : {}),
+    };
+
+    const titleSource = value || pendingFiles[0]?.name || "New chat";
     let chatId = activeId;
     let history;
 
@@ -432,7 +671,7 @@ export default function Home() {
       chatId = uid();
       history = [userMsg];
       setChats((cs) => [
-        { id: chatId, title: value.slice(0, 40), messages: history, updatedAt: Date.now() },
+        { id: chatId, title: titleSource.slice(0, 40), messages: history, updatedAt: Date.now() },
         ...cs,
       ]);
       setActiveId(chatId);
@@ -441,9 +680,12 @@ export default function Home() {
     }
 
     setInput("");
+    setPendingFiles([]);
     runChat(chatId, history);
   }
-  sendRef.current = sendMessage;
+  useEffect(() => {
+    sendRef.current = sendMessage;
+  });
 
   function stopGenerating() {
     abortRef.current?.abort();
@@ -464,6 +706,7 @@ export default function Home() {
     if (loading) stopGenerating();
     setActiveId(null);
     setInput("");
+    setPendingFiles([]);
     setError("");
     if (window.innerWidth < 800) setSidebarOpen(false);
     setTimeout(() => inputRef.current?.focus(), 50);
@@ -502,9 +745,11 @@ export default function Home() {
     if (loading && id === activeId) return;
     setDialog({
       title: "Delete this chat?",
-      text: "This conversation will be removed permanently.",
+      text: "This conversation and its generated files will be removed permanently.",
       label: "Delete",
       action: () => {
+        const target = chats.find((c) => c.id === id);
+        if (target) deleteFileBlobs(collectFileIdsFromChat(target));
         setChats((cs) => cs.filter((c) => c.id !== id));
         if (id === activeId) setActiveId(null);
         showToast("Chat deleted");
@@ -515,10 +760,12 @@ export default function Home() {
   function askClearAll() {
     setDialog({
       title: "Clear all chats?",
-      text: "Every saved conversation in this browser will be deleted.",
+      text: "Every saved conversation and generated file in this browser will be deleted.",
       label: "Clear all",
       action: () => {
         if (loading) stopGenerating();
+        const allIds = chats.flatMap(collectFileIdsFromChat);
+        deleteFileBlobs(allIds);
         setChats([]);
         setActiveId(null);
         setSettingsOpen(false);
@@ -534,10 +781,23 @@ export default function Home() {
     }
   }
 
+  function pickQuickCreate(promptPrefix) {
+    setCreateMenuOpen(false);
+    setInput(promptPrefix);
+    setTimeout(() => {
+      const el = inputRef.current;
+      if (el) {
+        el.focus();
+        el.setSelectionRange(promptPrefix.length, promptPrefix.length);
+      }
+    }, 20);
+  }
+
   /* ---------- command palette items ---------- */
   function buildCommands() {
     return [
       { id: "new", group: "Actions", label: "New chat", icon: <Plus size={16} />, run: newChat },
+      { id: "attach", group: "Actions", label: "Upload document or image", icon: <Paperclip size={16} />, run: () => fileInputRef.current?.click() },
       { id: "theme", group: "Actions", label: "Toggle light / dark mode", icon: resolved === "dark" ? <Sun size={16} /> : <Moon size={16} />, run: toggleTheme },
       { id: "talk", group: "Actions", label: talkMode ? "End voice chat" : "Start voice chat (hands-free)", icon: <Headphones size={16} />, run: toggleTalk },
       { id: "voice", group: "Actions", label: listening ? "Stop voice input" : "Start voice input", icon: <Mic size={16} />, run: toggleVoice },
@@ -546,6 +806,10 @@ export default function Home() {
       { id: "explore", group: "Actions", label: "Explore prompts", icon: <Compass size={16} />, run: () => setExploreOpen(true) },
       { id: "settings", group: "Actions", label: "Open settings", icon: <Settings size={16} />, run: () => setSettingsOpen(true) },
       { id: "clear", group: "Actions", label: "Clear all chats", icon: <Trash2 size={16} />, run: askClearAll },
+      ...QUICK_CREATES.map((q) => ({
+        id: "qc-" + q.id, group: "Create", label: `Create: ${q.label}`, icon: q.icon,
+        run: () => pickQuickCreate(q.prompt),
+      })),
       ...PERSONAS.map((p) => ({
         id: "p-" + p.id, group: "Personas", label: `Persona: ${p.name}`, icon: <span>{p.icon}</span>,
         run: () => { setPref("persona", p.id); showToast(`Persona: ${p.name}`); },
@@ -574,6 +838,8 @@ export default function Home() {
     label,
     items: filtered.filter((c) => groupOf(c.updatedAt || 0) === label),
   })).filter((g) => g.items.length);
+
+  const canSend = (Boolean(input.trim()) || pendingFiles.length > 0) && !uploadingFiles;
 
   return (
     <main className="app-shell">
@@ -658,7 +924,23 @@ export default function Home() {
         </div>
       </aside>
 
-      <section className="main-panel">
+      <section
+        className="main-panel"
+        onDragEnter={handleDragEnter}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+      >
+        {dragActive && (
+          <div className="drop-overlay">
+            <div className="drop-card">
+              <UploadCloud size={40} />
+              <h3>Drop files to analyze</h3>
+              <p>Images, PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), CSV, Audio, Video &amp; Code</p>
+            </div>
+          </div>
+        )}
+
         <header className="topbar">
           <div className="topbar-left">
             {!sidebarOpen && (
@@ -733,11 +1015,20 @@ export default function Home() {
               </div>
               <p className="welcome-eyebrow">{greeting}</p>
               <h1>
-                What can I <span className="gradient-text">help</span> you with?
+                What can I <span className="gradient-text">create</span> for you?
               </h1>
               <p className="welcome-description">
-                Ask Rohan anything. Get ideas, write code, solve problems, and get things done.
+                Chat, upload documents &amp; images, or generate AI art, Excel workbooks, Word docs, PowerPoint decks, and PDFs.
               </p>
+
+              <div className="capability-pills">
+                <span>🎨 Images</span>
+                <span>📊 Excel</span>
+                <span>📝 Word</span>
+                <span>📽️ PowerPoint</span>
+                <span>📄 PDF</span>
+                <span>📎 File Analysis</span>
+              </div>
 
               <div className="suggestion-grid">
                 {suggestions.map((item) => (
@@ -813,19 +1104,86 @@ export default function Home() {
 
           <div className="composer-wrap">
             <div className="composer">
+              {pendingFiles.length > 0 && (
+                <AttachmentList
+                  attachments={pendingFiles}
+                  editable
+                  onRemove={removePendingFile}
+                  variant="composer"
+                />
+              )}
+
               <textarea
                 ref={inputRef}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={handleKeyDown}
-                placeholder={listening ? "Listening… speak now" : messages.length === 0 ? placeholders[phIndex] : "Message Rohan AI..."}
+                onPaste={handlePaste}
+                placeholder={
+                  listening
+                    ? "Listening… speak now"
+                    : uploadingFiles
+                      ? "Reading attached files…"
+                      : messages.length === 0
+                        ? placeholders[phIndex]
+                        : "Message Rohan AI or drop files..."
+                }
                 rows={1}
               />
 
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                accept={ACCEPTED_FILES}
+                style={{ display: "none" }}
+                onChange={(e) => {
+                  if (e.target.files?.length) processFiles(e.target.files);
+                  e.target.value = "";
+                }}
+              />
+
               <div className="composer-actions">
-                <button className="composer-tool" title="Attach files (coming soon)" disabled>
-                  <Paperclip size={19} />
-                </button>
+                <div className="composer-left">
+                  <button
+                    className={`composer-tool ${uploadingFiles ? "spin-pulse" : ""}`}
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={loading || uploadingFiles}
+                    title="Attach images, PDFs, Word, Excel, PowerPoint, or code files"
+                  >
+                    <Paperclip size={19} />
+                  </button>
+
+                  <div className="create-wrap">
+                    <button
+                      className={`create-pill ${createMenuOpen ? "open" : ""}`}
+                      onClick={() => setCreateMenuOpen((o) => !o)}
+                      disabled={loading}
+                      title="Create Image, Excel, Word, PowerPoint, or PDF"
+                    >
+                      <Sparkles size={14} />
+                      <span>Create</span>
+                      <ChevronDown size={13} />
+                    </button>
+
+                    {createMenuOpen && (
+                      <>
+                        <div className="menu-backdrop" onClick={() => setCreateMenuOpen(false)} />
+                        <div className="create-menu">
+                          <p className="create-menu-head">Generate with Rohan AI</p>
+                          {QUICK_CREATES.map((q) => (
+                            <button key={q.id} onClick={() => pickQuickCreate(q.prompt)}>
+                              <span className="cm-icon" style={{ color: q.color, background: `${q.color}1a` }}>
+                                {q.icon}
+                              </span>
+                              <span>{q.label}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                </div>
 
                 {listening && (
                   <div className="wave" aria-hidden="true">
@@ -859,7 +1217,7 @@ export default function Home() {
                     <button
                       className="send-button"
                       onClick={() => sendMessage()}
-                      disabled={!input.trim()}
+                      disabled={!canSend}
                       title="Send message"
                     >
                       <ArrowUp size={19} />
