@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { parseUploadedFile } from "@/lib/docParsers";
 
+export const maxDuration = 60;
 const MAX_FILE_BYTES = 20 * 1024 * 1024; // 20 MB
 
 export async function POST(request) {

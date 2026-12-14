@@ -1,4 +1,4 @@
-import { gemini } from "./gemini.js";
+import { getGemini } from "./gemini.js";
 
 const DEFAULT_IMAGE_MODELS = [
   process.env.GEMINI_IMAGE_MODEL,
@@ -112,6 +112,7 @@ export async function generateGeminiImage({
 
   let lastError = null;
   let freeTierZeroCount = 0;
+  const gemini = getGemini();
 
   for (const model of DEFAULT_IMAGE_MODELS) {
     try {

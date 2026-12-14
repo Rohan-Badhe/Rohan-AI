@@ -1,10 +1,18 @@
-
 import { GoogleGenAI } from "@google/genai";
 
-if (!process.env.GEMINI_API_KEY) {
-  throw new Error("GEMINI_API_KEY is missing from .env.local");
-}
+let cachedClient = null;
+let cachedKey = "";
 
-export const gemini = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-});
+export function getGemini() {
+  const apiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || "").trim();
+  if (!apiKey) {
+    throw new Error(
+      "GEMINI_API_KEY is missing on the server. In Vercel, add GEMINI_API_KEY under Settings -> Environment Variables (Production & Preview) and Redeploy."
+    );
+  }
+  if (!cachedClient || cachedKey !== apiKey) {
+    cachedClient = new GoogleGenAI({ apiKey });
+    cachedKey = apiKey;
+  }
+  return cachedClient;
+}

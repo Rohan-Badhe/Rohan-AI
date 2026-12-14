@@ -1,14 +1,8 @@
 import { NextResponse } from "next/server";
-import { gemini } from "@/lib/gemini";
+import { getGemini } from "@/lib/gemini";
 import { PERSONAS } from "@/lib/options";
-import { generateGeminiImage } from "@/lib/imageGen";
-import {
-  generateExcelWorkbook,
-  generateWordDocument,
-  generatePowerPointDeck,
-  generatePdfDocument,
-  generateGenericFile,
-} from "@/lib/docGenerators";
+
+export const maxDuration = 60;
 
 const BASE = `You are Rohan AI, an intelligent, creative, and helpful multimodal AI assistant.
 Give clear, accurate, and well-structured answers. Always put code inside fenced markdown code blocks with the language name.
@@ -339,6 +333,7 @@ async function executeToolCall(call, latestUserImages) {
   const args = call?.args || {};
 
   if (name === "generate_image") {
+    const { generateGeminiImage } = await import("@/lib/imageGen");
     const artifact = await generateGeminiImage({
       prompt: args.prompt,
       aspectRatio: args.aspectRatio || "1:1",
@@ -356,8 +351,10 @@ async function executeToolCall(call, latestUserImages) {
     };
   }
 
+  const docs = await import("@/lib/docGenerators");
+
   if (name === "generate_excel") {
-    const artifact = await generateExcelWorkbook(args);
+    const artifact = await docs.generateExcelWorkbook(args);
     return {
       artifact,
       toolResponse: {
@@ -370,7 +367,7 @@ async function executeToolCall(call, latestUserImages) {
   }
 
   if (name === "generate_word_doc") {
-    const artifact = await generateWordDocument(args);
+    const artifact = await docs.generateWordDocument(args);
     return {
       artifact,
       toolResponse: {
@@ -383,7 +380,7 @@ async function executeToolCall(call, latestUserImages) {
   }
 
   if (name === "generate_powerpoint") {
-    const artifact = await generatePowerPointDeck(args);
+    const artifact = await docs.generatePowerPointDeck(args);
     return {
       artifact,
       toolResponse: {
@@ -396,7 +393,7 @@ async function executeToolCall(call, latestUserImages) {
   }
 
   if (name === "generate_pdf") {
-    const artifact = await generatePdfDocument(args);
+    const artifact = await docs.generatePdfDocument(args);
     return {
       artifact,
       toolResponse: {
@@ -409,7 +406,7 @@ async function executeToolCall(call, latestUserImages) {
   }
 
   if (name === "generate_file") {
-    const artifact = generateGenericFile(args);
+    const artifact = docs.generateGenericFile(args);
     return {
       artifact,
       toolResponse: {
@@ -444,6 +441,7 @@ export async function POST(request) {
       system += "\n\nThe user's custom instructions (follow them):\n" + custom.trim().slice(0, 800);
     }
 
+    const gemini = getGemini();
     const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
     const encoder = new TextEncoder();
 
