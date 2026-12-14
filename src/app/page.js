@@ -990,7 +990,7 @@ export default function Home() {
                 <Download size={19} />
               </button>
             )}
-            <button className="icon-button" onClick={() => setPaletteOpen(true)} title="Command palette (Ctrl K)">
+            <button className="icon-button hide-xs" onClick={() => setPaletteOpen(true)} title="Command palette (Ctrl K)">
               <Command size={19} />
             </button>
             <button className="icon-button theme-toggle" onClick={toggleTheme} title="Toggle theme">
@@ -1229,8 +1229,10 @@ export default function Home() {
           </div>
 
           <p className="disclaimer">
-            Rohan AI can make mistakes. Check important information. · <span>Enter</span> to send,{" "}
-            <span>Shift + Enter</span> for new line
+            Rohan AI can make mistakes. Check important information.
+            <em className="disclaimer-keys">
+              {" "}· <span>Enter</span> to send, <span>Shift + Enter</span> for new line
+            </em>
           </p>
         </div>
       </section>

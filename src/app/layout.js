@@ -43,6 +43,13 @@ export const metadata = {
   description: "Your personal AI assistant",
 };
 
+export const viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  interactiveWidget: "resizes-content",
+};
+
 const themeScript = `
 try {
   var p = JSON.parse(localStorage.getItem('rohan-prefs') || '{}');

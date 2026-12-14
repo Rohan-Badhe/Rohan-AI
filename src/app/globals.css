@@ -373,12 +373,13 @@ button:disabled { cursor: not-allowed; opacity: .4; }
 .live-tag { padding: 2px 8px; color: var(--primary); font-size: 10px; font-weight: 700; background: var(--primary-soft); border-radius: 999px; animation: fadeIn .3s; }
 
 .user-bubble {
-  max-width: 85%; padding: 13px 18px;
-  color: #fff; font-size: var(--fs); line-height: 1.7;
-  white-space: pre-wrap; overflow-wrap: anywhere;
+  width: fit-content; max-width: min(82%, 620px); min-width: 0;
+  padding: 11px 17px;
+  color: #fff; font-size: var(--fs); line-height: 1.65;
+  white-space: pre-wrap; overflow-wrap: break-word; word-break: normal;
   background: var(--grad);
-  border-radius: 20px 20px 5px 20px;
-  box-shadow: 0 10px 28px color-mix(in srgb, var(--a) 35%, transparent);
+  border-radius: 20px 20px 6px 20px;
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--a) 30%, transparent);
 }
 
 .typing { display: flex; gap: 6px; padding: 12px 0; }
@@ -1019,7 +1020,7 @@ body { font-family: var(--font-ui); }
 .att-list.composer { padding: 2px 4px 10px; }
 .att-list.message { justify-content: flex-end; margin-bottom: 8px; }
 
-.user-msg-stack { display: flex; flex-direction: column; align-items: flex-end; max-width: 100%; }
+.user-msg-stack { width: 100%; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
 
 .att-img-chip {
   position: relative; width: 68px; height: 68px; border-radius: 13px; overflow: hidden;
@@ -1553,4 +1554,71 @@ body { font-family: var(--font-ui); }
 }
 @keyframes cardFlash {
   to { transform: translateX(130%); }
+}
+
+
+/* ============ MOBILE & MESSAGE POLISH ============ */
+.disclaimer-keys { font-style: normal; }
+.message-actions { flex-wrap: wrap; }
+.md { overflow-wrap: break-word; word-break: normal; }
+.md pre, .md code { overflow-wrap: normal; }
+
+@media (hover: none) {
+  .artifact-image-overlay { opacity: 1; }
+  .chat-item .chat-delete { display: grid; }
+}
+
+@media (max-width: 800px) {
+  .topbar { height: 56px; min-height: 56px; padding: 0 10px; }
+  .persona-btn { height: 34px; padding: 0 10px; font-size: 12.5px; }
+  .icon-button { width: 36px; height: 36px; }
+  .share-button { height: 36px; width: 36px; }
+
+  .welcome { width: min(800px, 94%); margin: 4vh auto 24px; }
+  .welcome-icon { width: 58px; height: 58px; margin-bottom: 16px; border-radius: 19px; }
+  .welcome h1 { font-size: clamp(26px, 7vw, 34px); letter-spacing: -1px; margin: 10px 0; }
+  .welcome-description { font-size: 13.5px; line-height: 1.55; }
+  .capability-pills { gap: 6px; margin-top: 16px; }
+  .capability-pills span { padding: 5px 10px; font-size: 11px; }
+
+  .messages { width: 100%; padding: 0 12px; margin: 16px auto 14px; gap: 22px; }
+  .message-row { gap: 10px; }
+  .message-avatar { width: 30px; height: 30px; border-radius: 10px; }
+  .message-name { margin: 2px 0 6px; font-size: 11.5px; }
+  .user-bubble { max-width: 88%; padding: 10px 14px; border-radius: 18px 18px 5px 18px; }
+
+  .att-list.message .att-img-chip { width: 112px; height: 112px; }
+  .att-file-chip { max-width: 100%; }
+
+  .gen-image-stage, .artifact-image-card, .gen-doc-stage, .artifact-doc-card { max-width: 100%; width: 100%; }
+  .gen-image-canvas { min-height: 220px; max-height: 360px; }
+  .artifact-image-frame img { max-height: 360px; }
+
+  .composer-area {
+    width: 100%;
+    padding: 6px 10px calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+  .composer { padding: 10px 11px 8px; border-radius: 20px; }
+  .composer textarea { font-size: 16px; line-height: 1.5; }
+  .create-pill { padding: 0 10px; height: 32px; font-size: 12px; }
+  .create-menu { max-width: calc(100vw - 32px); }
+  .send-button { width: 38px; height: 38px; border-radius: 12px; }
+  .scroll-down { bottom: 134px; width: 36px; height: 36px; }
+
+  .modal-overlay { padding: 10px; }
+  .modal { max-height: 92dvh; border-radius: 20px; }
+  .modal-head { padding: 16px 14px 12px; gap: 10px; flex-wrap: wrap; }
+  .modal-icon { width: 38px; height: 38px; border-radius: 12px; }
+  .modal-titles h2 { font-size: 16px; }
+  .modal-body { padding: 6px 14px 16px; }
+  .pv-pdf-wrap { height: 58dvh; }
+}
+
+@media (max-width: 560px) {
+  .hide-xs { display: none; }
+  .disclaimer-keys { display: none; }
+  .suggestion-grid { grid-template-columns: 1fr; margin-top: 22px; }
+  .suggestion-card { min-height: 0; padding: 14px; }
+  .message-actions button { padding: 5px 8px; font-size: 11.5px; }
+  .user-bubble { max-width: 92%; }
 }
